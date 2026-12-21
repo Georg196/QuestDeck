@@ -98,9 +98,9 @@ public class ProxyPanelView extends View {
 
         Ui.setText(text, this, 27f, Ui.TEXT, Typeface.BOLD);
         text.setTextAlign(Paint.Align.LEFT);
-        canvas.drawText("Прокси и онлайн-игры", x0, d(58), text);
+        canvas.drawText("Прокси и VPN", x0, d(58), text);
         Ui.setText(text, this, 13.5f, Ui.MUTED, Typeface.NORMAL);
-        canvas.drawText("Статус VPN, быстрый запуск прокси и подсказки по пингу.", x0, d(88), text);
+        canvas.drawText("Статус VPN, Proxy Utility, AmneziaVPN и системные настройки сети.", x0, d(88), text);
 
         // Big status card.
         rect.set(d(24), d(112), w - d(24), d(242));

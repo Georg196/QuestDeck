@@ -44,9 +44,14 @@ import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -127,6 +132,11 @@ public class MainActivity extends Activity {
 
     private RailView rail;
     private ScrollView scroll;
+    private LinearLayout mainColumn;
+    private LinearLayout libraryHeader;
+    private LinearLayout wifiContainer;
+    private EditText librarySearchInput;
+    private TextView libraryYaasButton;
     private GridContentView grid;
     private LibraryView library;
     private LibraryStore libraryStore;
@@ -136,14 +146,34 @@ public class MainActivity extends Activity {
     private String catalogType = "all";
     private String catalogGenre = "";
     private String lastLibrarySummary = "";
-    private static final String[] GENRE_KEYS = {
+    private static final String[] GAME_GENRE_KEYS = {
             "Action", "Shooter", "Adventure", "Simulation", "Puzzle", "Sports", "Survival", "Arcade"
     };
-    private static final String[] GENRE_TITLES = {
+    private static final String[] GAME_GENRE_TITLES = {
             "Экшен", "Шутеры", "Приключения", "Симуляторы", "Головоломки", "Спорт", "Выживание", "Аркады"
     };
-    private static final String[] GENRE_ICONS = {
+    private static final String[] GAME_GENRE_ICONS = {
             "💥", "🎯", "🧭", "🚀", "🧩", "⚽", "🏕", "👾"
+    };
+    private static final String[] APP_GENRE_KEYS = {
+            "Utilities", "Media", "Creativity", "Productivity", "Learning", "Community",
+            "Fitness & Wellness", "Computer Link"
+    };
+    private static final String[] APP_GENRE_TITLES = {
+            "Утилиты", "Медиа", "Творчество", "Продуктивность", "Обучение", "Сообщество",
+            "Фитнес", "Подключение к ПК"
+    };
+    private static final String[] APP_GENRE_ICONS = {
+            "🛠", "🎬", "🎨", "📝", "🎓", "💬", "🏋", "🖥"
+    };
+    private static final String[] ALL_GENRE_KEYS = {
+            "Action", "Simulation", "Puzzle", "Sports", "Media", "Utilities", "Creativity", "Learning"
+    };
+    private static final String[] ALL_GENRE_TITLES = {
+            "Экшен", "Симуляторы", "Головоломки", "Спорт", "Медиа", "Утилиты", "Творчество", "Обучение"
+    };
+    private static final String[] ALL_GENRE_ICONS = {
+            "💥", "🚀", "🧩", "⚽", "🎬", "🛠", "🎨", "🎓"
     };
     private Covers covers;
     private String libraryFilter = "all";
@@ -198,8 +228,8 @@ public class MainActivity extends Activity {
         @Override
         public void onCatalogBusy(boolean busy) {
             qloaderBusy = busy;
-            if (library != null) {
-                library.setCatalogState(busy, qloader == null ? 0 : qloader.count());
+            if (libraryYaasButton != null) {
+                libraryYaasButton.setText(busy ? "YAAS…" : "YAAS");
             }
             if ("catalog".equals(libraryFilter)) {
                 refreshLibrary();
@@ -374,6 +404,11 @@ public class MainActivity extends Activity {
             public void onWorkScreenClick() {
                 openWorkScreen();
             }
+
+            @Override
+            public void onCastClick() {
+                openDesktopStream();
+            }
         });
 
         scroll = new ScrollView(this);
@@ -382,7 +417,8 @@ public class MainActivity extends Activity {
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setClipToPadding(false);
-        scroll.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         grid = new GridContentView(this);
         grid.setLayoutParams(new FrameLayout.LayoutParams(
@@ -445,34 +481,14 @@ public class MainActivity extends Activity {
             }
 
             @Override
-            public void onInstallApk() {
-                pickApkFile();
-            }
-
-            @Override
-            public void onManageCategories() {
-                showManageCategories();
-            }
-
-            @Override
-            public void onCatalogRefresh() {
-                openQLoaderCatalog();
-            }
-
-            @Override
-            public void onSearchRequested() {
-                showLibrarySearch();
-            }
-
-            @Override
             public void onCatalogFilterRequested() {
                 showCatalogFilterDialog();
             }
         });
 
         uploadPanel = new UploadPanelView(this);
-        uploadPanel.setLayoutParams(new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        uploadPanel.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         controlPanel = new ControlPanelView(this);
         controlPanel.setLayoutParams(new FrameLayout.LayoutParams(
@@ -480,9 +496,15 @@ public class MainActivity extends Activity {
         controlPanel.setListener(this::handleControlAction);
 
         proxyPanel = new ProxyPanelView(this);
-        proxyPanel.setLayoutParams(new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        proxyPanel.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         proxyPanel.setListener(this::handleProxyAction);
+
+        // Wi-Fi tab = APK/cover upload + everything related to proxy and VPN.
+        wifiContainer = new LinearLayout(this);
+        wifiContainer.setOrientation(LinearLayout.VERTICAL);
+        wifiContainer.addView(uploadPanel);
+        wifiContainer.addView(proxyPanel);
 
         voicePanel = new VoicePanelView(this);
         voicePanel.setLayoutParams(new FrameLayout.LayoutParams(
@@ -501,11 +523,19 @@ public class MainActivity extends Activity {
 
         scroll.addView(grid);
 
+        libraryHeader = buildLibraryHeader();
+        libraryHeader.setVisibility(View.GONE);
+
+        mainColumn = new LinearLayout(this);
+        mainColumn.setOrientation(LinearLayout.VERTICAL);
+        mainColumn.setLayoutParams(new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        mainColumn.addView(libraryHeader);
+        mainColumn.addView(scroll);
+
         FrameLayout content = new FrameLayout(this);
         content.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
-        // Important: use FrameLayout.LayoutParams (match_parent), otherwise the old
-        // LinearLayout weight params turn into width=0 inside FrameLayout.
-        content.addView(scroll, new FrameLayout.LayoutParams(
+        content.addView(mainColumn, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         browserPanel = new BrowserPanel(this);
         browserPanel.setLayoutParams(new FrameLayout.LayoutParams(
@@ -518,15 +548,168 @@ public class MainActivity extends Activity {
         setContentView(root);
     }
 
+    private TextView makeHeaderButton(String label, boolean primary, Runnable onClick) {
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setGravity(Gravity.CENTER);
+        tv.setSingleLine(true);
+        tv.setTextSize(13f);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTextColor(0xFFFFFFFF);
+        GradientDrawable bg = new GradientDrawable();
+        if (primary) {
+            bg.setColors(new int[]{0xFF5CE1FF, 0xFF8B7BFF});
+            bg.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
+            bg.setStroke(Math.max(1, (int) dp(1.2f)), 0x99FFFFFF);
+        } else {
+            bg.setColor(0x33203452);
+            bg.setStroke(Math.max(1, (int) dp(1.1f)), 0x66FFFFFF);
+        }
+        bg.setCornerRadius(dp(22));
+        tv.setBackground(bg);
+        tv.setPadding((int) dp(14), (int) dp(10), (int) dp(14), (int) dp(10));
+        tv.setClickable(true);
+        tv.setFocusable(true);
+        tv.setOnClickListener(v -> onClick.run());
+        return tv;
+    }
+
+    private LinearLayout buildLibraryHeader() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding((int) dp(22), (int) dp(10), (int) dp(22), (int) dp(4));
+
+        LinearLayout titleBox = new LinearLayout(this);
+        titleBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        titleParams.setMarginEnd((int) dp(16));
+        titleBox.setLayoutParams(titleParams);
+        TextView title = new TextView(this);
+        title.setText("Библиотека");
+        title.setTextColor(0xFFFFFFFF);
+        title.setTextSize(24f);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        titleBox.addView(title);
+        TextView sub = new TextView(this);
+        sub.setText("Игры, приложения и каталог YAAS");
+        sub.setTextColor(Ui.MUTED);
+        sub.setTextSize(11f);
+        titleBox.addView(sub);
+        row.addView(titleBox);
+
+        LinearLayout searchBox = new LinearLayout(this);
+        searchBox.setOrientation(LinearLayout.HORIZONTAL);
+        searchBox.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable sbg = new GradientDrawable();
+        sbg.setColor(0x33203452);
+        sbg.setCornerRadius(dp(22));
+        sbg.setStroke(Math.max(1, (int) dp(1.1f)), 0x66FFFFFF);
+        searchBox.setBackground(sbg);
+        searchBox.setPadding((int) dp(14), 0, (int) dp(6), 0);
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(0, (int) dp(44), 1f);
+        searchBox.setLayoutParams(searchParams);
+
+        librarySearchInput = new EditText(this);
+        librarySearchInput.setSingleLine(true);
+        librarySearchInput.setBackground(null);
+        librarySearchInput.setHint("🔍 Поиск по библиотеке и YAAS");
+        librarySearchInput.setHintTextColor(0x88FFFFFF);
+        librarySearchInput.setTextColor(0xFFFFFFFF);
+        librarySearchInput.setTextSize(13.5f);
+        librarySearchInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        librarySearchInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        librarySearchInput.setPadding(0, 0, 0, 0);
+        librarySearchInput.setText(librarySearch == null ? "" : librarySearch);
+        if (librarySearchInput.getText() != null) {
+            librarySearchInput.setSelection(librarySearchInput.getText().length());
+        }
+        librarySearchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                String q = s == null ? "" : s.toString();
+                if (!q.equals(librarySearch)) {
+                    librarySearch = q;
+                    refreshLibrary();
+                    if (scroll != null) {
+                        scroll.scrollTo(0, 0);
+                    }
+                }
+            }
+        });
+        librarySearchInput.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                try {
+                    InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                    if (imm != null) {
+                        imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
+                    }
+                } catch (Exception ignored) {
+                }
+                refreshLibrary();
+                return true;
+            }
+            return false;
+        });
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        searchBox.addView(librarySearchInput, inputParams);
+
+        TextView clear = new TextView(this);
+        clear.setText("✕");
+        clear.setTextColor(0xCCFFFFFF);
+        clear.setTextSize(14f);
+        clear.setGravity(Gravity.CENTER);
+        clear.setPadding((int) dp(8), (int) dp(6), (int) dp(8), (int) dp(6));
+        clear.setClickable(true);
+        clear.setOnClickListener(v -> {
+            librarySearch = "";
+            if (librarySearchInput != null) {
+                librarySearchInput.setText("");
+            }
+            refreshLibrary();
+            if (scroll != null) {
+                scroll.scrollTo(0, 0);
+            }
+        });
+        searchBox.addView(clear, new LinearLayout.LayoutParams((int) dp(34), (int) dp(40)));
+
+        row.addView(searchBox);
+
+        libraryYaasButton = makeHeaderButton("YAAS", false, this::openQLoaderCatalog);
+        LinearLayout.LayoutParams yaasParams = new LinearLayout.LayoutParams((int) dp(82), (int) dp(44));
+        yaasParams.setMarginStart((int) dp(10));
+        row.addView(libraryYaasButton, yaasParams);
+
+        TextView apkBtn = makeHeaderButton("＋ APK", true, this::pickApkFile);
+        LinearLayout.LayoutParams apkParams = new LinearLayout.LayoutParams((int) dp(108), (int) dp(44));
+        apkParams.setMarginStart((int) dp(8));
+        row.addView(apkBtn, apkParams);
+
+        return row;
+    }
+
     private void selectTab(int tab) {
         Log.i(TAG, "selectTab " + tab);
+        if (tab == TAB_PROXY) {
+            tab = TAB_UPLOAD;
+        }
         if (tab != TAB_VOICE) {
             cancelVoiceCapture();
         }
         selectedTab = tab;
         rail.setSelectedTab(tab);
         if (tab == TAB_BROWSER) {
-            scroll.setVisibility(View.GONE);
+            mainColumn.setVisibility(View.GONE);
             browserPanel.setVisibility(View.VISIBLE);
             browserPanel.onShown();
             return;
@@ -535,14 +718,14 @@ public class MainActivity extends Activity {
             browserPanel.onHidden();
             browserPanel.setVisibility(View.GONE);
         }
+        mainColumn.setVisibility(View.VISIBLE);
+        libraryHeader.setVisibility(tab == TAB_LIBRARY ? View.VISIBLE : View.GONE);
         scroll.setVisibility(View.VISIBLE);
         scroll.removeAllViews();
         if (tab == TAB_UPLOAD) {
-            scroll.addView(uploadPanel);
             updateUploadPanel();
-        } else if (tab == TAB_PROXY) {
             updateStatusPanels();
-            scroll.addView(proxyPanel);
+            scroll.addView(wifiContainer);
         } else if (tab == TAB_CONTROL) {
             updateStatusPanels();
             scroll.addView(controlPanel);
@@ -554,8 +737,8 @@ public class MainActivity extends Activity {
         } else {
             if (tab == TAB_ARCHIVE) {
                 grid.setSelectedFilter("all");
-                grid.setData(missingArchiveEntries, true, "Архив в порядке",
-                        "Все приложения из архива сейчас установлены.\n"
+                grid.setData(visibleArchiveEntries(), true, "Архив в порядке",
+                        "Все приложения из архива сейчас установлены или скрыты.\n"
                                 + "Если обновление что-то удалит, они появятся здесь —\n"
                                 + "и их можно будет вернуть одним нажатием.");
             } else {
@@ -564,6 +747,16 @@ public class MainActivity extends Activity {
             scroll.addView(grid);
         }
         scroll.scrollTo(0, 0);
+    }
+
+    private List<AppEntry> visibleArchiveEntries() {
+        List<AppEntry> out = new ArrayList<>();
+        for (AppEntry e : missingArchiveEntries) {
+            if (!e.hidden) {
+                out.add(e);
+            }
+        }
+        return out;
     }
 
     // ------------------------------------------------------------------ server
@@ -831,6 +1024,7 @@ public class MainActivity extends Activity {
                 e.archived = true;
                 e.archivePath = archived.archivePath;
             }
+            e.hidden = libraryStore.isHidden(e.packageName);
             installedEntries.add(e);
         }
 
@@ -843,7 +1037,9 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) {
             }
             if (!pkgInstalled) {
-                missingArchiveEntries.add(copyOf(archived));
+                AppEntry missing = copyOf(archived);
+                missing.hidden = libraryStore.isHidden(missing.packageName);
+                missingArchiveEntries.add(missing);
             }
         }
 
@@ -867,8 +1063,8 @@ public class MainActivity extends Activity {
         if (selectedTab == TAB_UPLOAD) {
             updateUploadPanel();
         } else if (selectedTab == TAB_ARCHIVE) {
-            grid.setData(missingArchiveEntries, true, "Архив в порядке",
-                    "Все приложения из архива сейчас установлены.\n"
+            grid.setData(visibleArchiveEntries(), true, "Архив в порядке",
+                    "Все приложения из архива сейчас установлены или скрыты.\n"
                             + "Если обновление что-то удалит, они появятся здесь —\n"
                             + "и их можно будет вернуть одним нажатием.");
             updateRail();
@@ -884,8 +1080,29 @@ public class MainActivity extends Activity {
     }
 
     private List<AppEntry> filteredApps() {
+        if ("hidden".equals(appsFilter)) {
+            List<AppEntry> out = new ArrayList<>();
+            Set<String> seen = new HashSet<>();
+            for (AppEntry e : installedEntries) {
+                if (e.hidden && seen.add(e.packageName)) {
+                    out.add(e);
+                }
+            }
+            for (AppEntry e : missingArchiveEntries) {
+                if (e.hidden && seen.add(e.packageName)) {
+                    out.add(e);
+                }
+            }
+            return out;
+        }
         if (appsFilter == null || "all".equals(appsFilter)) {
-            return installedEntries;
+            List<AppEntry> out = new ArrayList<>();
+            for (AppEntry e : installedEntries) {
+                if (!e.hidden) {
+                    out.add(e);
+                }
+            }
+            return out;
         }
         int want;
         if ("games".equals(appsFilter)) {
@@ -897,7 +1114,7 @@ public class MainActivity extends Activity {
         }
         List<AppEntry> out = new ArrayList<>();
         for (AppEntry e : installedEntries) {
-            if (e.cat == want) {
+            if (!e.hidden && e.cat == want) {
                 out.add(e);
             }
         }
@@ -909,7 +1126,10 @@ public class MainActivity extends Activity {
         List<AppEntry> list = filteredApps();
         String title;
         String text;
-        if ("all".equals(appsFilter)) {
+        if ("hidden".equals(appsFilter)) {
+            title = "Скрытых приложений нет";
+            text = "В меню «⋮» приложения выберите «Скрыть приложение» — оно появится здесь, и его можно будет вернуть.";
+        } else if ("all".equals(appsFilter)) {
             title = "Приложений пока нет";
             text = "Не найдено ни одного запускаемого приложения.";
         } else {
@@ -932,11 +1152,19 @@ public class MainActivity extends Activity {
         List<AppEntry> all = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (AppEntry e : installedEntries) {
+            if (e.hidden) {
+                seen.add(e.packageName);
+                continue;
+            }
             if (seen.add(e.packageName)) {
                 all.add(e);
             }
         }
         for (AppEntry e : missingArchiveEntries) {
+            if (e.hidden) {
+                seen.add(e.packageName);
+                continue;
+            }
             if (seen.add(e.packageName)) {
                 all.add(e);
             }
@@ -945,36 +1173,36 @@ public class MainActivity extends Activity {
         if (libraryFilter == null || libraryFilter.isEmpty()) {
             libraryFilter = "all";
         }
+        if (!("all".equals(libraryFilter) || "installed".equals(libraryFilter)
+                || "fav".equals(libraryFilter) || "catalog".equals(libraryFilter)
+                || libraryFilter.startsWith("cat:"))) {
+            libraryFilter = "all";
+        }
         boolean catalogFilter = "catalog".equals(libraryFilter);
         boolean favFilter = "fav".equals(libraryFilter);
         boolean catFilter = libraryFilter.startsWith("cat:");
-        if (qloader != null && (catalogFilter || favFilter || catFilter)) {
+        boolean allFilter = "all".equals(libraryFilter);
+        String query = librarySearch == null ? "" : librarySearch.trim().toLowerCase(Locale.ROOT);
+        boolean includeCatalogOnly = qloader != null
+                && (catalogFilter || favFilter || catFilter || (allFilter && !query.isEmpty()));
+        if (includeCatalogOnly) {
             final int CATALOG_LIMIT = 60;
             int catalogShown = 0;
-            String query = librarySearch == null ? "" : librarySearch.trim().toLowerCase(Locale.ROOT);
             for (QGame g : qloader.games()) {
                 if (g.packageName == null || g.packageName.isEmpty() || seen.contains(g.packageName)) {
                     continue;
                 }
+                if (!query.isEmpty() && !matchesQuery(g.name, g.packageName, query)
+                        && !matchesQuery(g.releaseName, g.packageName, query)) {
+                    continue;
+                }
                 if (catalogFilter) {
-                    boolean isApp = (g.name != null && g.name.startsWith("!"))
-                            || (g.releaseName != null && g.releaseName.startsWith("!"));
-                    if ("games".equals(catalogType) && isApp) {
-                        continue;
-                    }
-                    if ("apps".equals(catalogType) && !isApp) {
+                    if (!matchesCatalogType(g)) {
                         continue;
                     }
                     if (catalogGenre != null && !catalogGenre.isEmpty()
-                            && (qloader == null || !qloader.matchesGenre(g.packageName, catalogGenre))) {
+                            && !qloader.matchesGenre(g.packageName, catalogGenre)) {
                         continue;
-                    }
-                    if (!query.isEmpty()) {
-                        String nm = g.name == null ? "" : g.name.toLowerCase(Locale.ROOT);
-                        String pk = g.packageName.toLowerCase(Locale.ROOT);
-                        if (!nm.contains(query) && !pk.contains(query)) {
-                            continue;
-                        }
                     }
                     if (catalogShown >= CATALOG_LIMIT) {
                         continue;
@@ -983,8 +1211,14 @@ public class MainActivity extends Activity {
                     if (!libraryStore.isFavorite(g.packageName)) {
                         continue;
                     }
-                } else if (!libraryFilter.substring(4).equals(libraryStore.categoryOf(g.packageName))) {
-                    continue;
+                } else if (catFilter) {
+                    if (!libraryFilter.substring(4).equals(libraryStore.categoryOf(g.packageName))) {
+                        continue;
+                    }
+                } else if (allFilter) {
+                    if (catalogShown >= CATALOG_LIMIT) {
+                        continue;
+                    }
                 }
                 seen.add(g.packageName);
                 AppEntry e = new AppEntry();
@@ -996,7 +1230,7 @@ public class MainActivity extends Activity {
                 e.archived = false;
                 e.catalogOnly = true;
                 all.add(e);
-                if (catalogFilter) {
+                if (catalogFilter || allFilter) {
                     catalogShown++;
                 }
             }
@@ -1042,17 +1276,13 @@ public class MainActivity extends Activity {
 
         List<LibraryView.Chip> chips = new ArrayList<>();
         chips.add(new LibraryView.Chip("all", "Все"));
-        chips.add(new LibraryView.Chip("catalog",
-                "Каталог YAAS" + (catalogCount > 0 ? " · " + catalogCount : "")));
         chips.add(new LibraryView.Chip("installed", "Установленные"));
-        chips.add(new LibraryView.Chip(LibraryView.SEARCH_KEY,
-                librarySearch == null || librarySearch.isEmpty() ? "Поиск" : "Поиск: " + librarySearch));
+        chips.add(new LibraryView.Chip("fav", "Избранное"));
         chips.add(new LibraryView.Chip(LibraryView.FILTER_KEY, catalogFilterChipTitle()));
-        chips.add(new LibraryView.Chip("fav", "★ Избранное"));
-        for (String c : categories) {
-            chips.add(new LibraryView.Chip("cat:" + c, c));
+        String selectedChipKey = libraryFilter;
+        if ("catalog".equals(libraryFilter) || libraryFilter.startsWith("cat:")) {
+            selectedChipKey = LibraryView.FILTER_KEY;
         }
-        chips.add(new LibraryView.Chip(LibraryView.MANAGE_KEY, "＋ Категория"));
 
         String title;
         String text;
@@ -1060,10 +1290,10 @@ public class MainActivity extends Activity {
             if (qloaderBusy && catalogCount == 0) {
                 title = "Загрузка каталога YAAS…";
                 text = "Получаю список игр из YAAS. Это может занять несколько секунд.";
-            } else if (catalogCount > 0 && ((librarySearch != null && !librarySearch.isEmpty())
+            } else if (catalogCount > 0 && ((librarySearch != null && !librarySearch.trim().isEmpty())
                     || !"all".equals(catalogType) || (catalogGenre != null && !catalogGenre.isEmpty()))) {
                 title = "Ничего не найдено";
-                text = "По выбранным фильтрам игр не найдено.\nНажмите «Поиск» или «Фильтр», чтобы изменить условия.";
+                text = "По выбранным фильтрам ничего не найдено.\nИзмените условия в кнопке «Фильтр» или в строке поиска сверху.";
             } else {
                 title = "В каталоге YAAS пока пусто";
                 String notice = qloader == null ? "" : qloader.notice();
@@ -1083,7 +1313,7 @@ public class MainActivity extends Activity {
             text = "Выберите «В категорию…» в меню приложения, чтобы добавить его сюда.";
         } else {
             title = "Библиотека пуста";
-            text = "Установите APK кнопкой «Установить APK», загрузите его по Wi-Fi или откройте каталог YAAS кнопкой «YAAS».";
+            text = "Установите APK кнопкой «＋ APK» сверху, загрузите его по Wi-Fi или откройте каталог YAAS кнопкой «YAAS».";
         }
         String summary = "refreshLibrary filter=" + libraryFilter + " all=" + all.size()
                 + " visible=" + filtered.size() + " catalog=" + catalogCount
@@ -1092,19 +1322,50 @@ public class MainActivity extends Activity {
             lastLibrarySummary = summary;
             Log.i(TAG, summary);
         }
-        library.setCatalogState(qloaderBusy, catalogCount);
-        library.setFilters(chips, libraryFilter);
+        if (libraryYaasButton != null) {
+            libraryYaasButton.setText(qloaderBusy ? "YAAS…" : "YAAS");
+        }
+        library.setFilters(chips, selectedChipKey);
         library.setData(filtered, all.size(), favCount, title, text);
         getSharedPreferences("questdeck", MODE_PRIVATE).edit()
                 .putString("library_filter", libraryFilter).apply();
     }
 
+    private static boolean matchesQuery(String name, String pkg, String query) {
+        if (query == null || query.isEmpty()) {
+            return true;
+        }
+        String q = query.toLowerCase(Locale.ROOT);
+        if (name != null && name.toLowerCase(Locale.ROOT).contains(q)) {
+            return true;
+        }
+        return pkg != null && pkg.toLowerCase(Locale.ROOT).contains(q);
+    }
+
     private boolean libraryMatches(AppEntry e) {
+        String query = librarySearch == null ? "" : librarySearch.trim().toLowerCase(Locale.ROOT);
+        if (!query.isEmpty() && !matchesQuery(e.label, e.packageName, query)) {
+            return false;
+        }
         if (libraryFilter == null || "all".equals(libraryFilter)) {
             return true;
         }
         if ("catalog".equals(libraryFilter)) {
-            return e.inCatalog;
+            if (!e.inCatalog) {
+                return false;
+            }
+            boolean app = isCatalogApp(e.packageName, e.label, e);
+            if ("games".equals(catalogType) && app) {
+                return false;
+            }
+            if ("apps".equals(catalogType) && !app) {
+                return false;
+            }
+            if (catalogGenre != null && !catalogGenre.isEmpty()
+                    && (qloader == null || !qloader.matchesGenre(e.packageName, catalogGenre))) {
+                return false;
+            }
+            return true;
         }
         if ("installed".equals(libraryFilter)) {
             return e.installed;
@@ -1116,6 +1377,74 @@ public class MainActivity extends Activity {
             return libraryFilter.substring(4).equals(e.category);
         }
         return true;
+    }
+
+    /** True when a catalog release is an application/utility rather than a game. */
+    private boolean isCatalogApp(QGame g) {
+        if (g == null) {
+            return false;
+        }
+        return isCatalogApp(g.packageName, g.name, null);
+    }
+
+    private boolean isCatalogApp(String pkg, String name, AppEntry e) {
+        if (name != null && name.startsWith("!")) {
+            return true;
+        }
+        if (e != null && e.label != null && e.label.startsWith("!")) {
+            return true;
+        }
+        String genres = qloader == null ? null : qloader.genresOf(pkg);
+        if (genres != null && !genres.trim().isEmpty()) {
+            String low = "|" + genres.toLowerCase(Locale.ROOT) + "|";
+            String[] hardGame = {"action", "shooter", "adventure", "simulation", "puzzle", "sports",
+                    "survival", "arcade", "sandbox", "fighting", "platformer", "rhythm", "strategy",
+                    "role playing", "racing", "narrative", "party game", "tabletop"};
+            for (String gg : hardGame) {
+                if (low.contains("|" + gg + "|")) {
+                    return false;
+                }
+            }
+            String[] appOnly = {"utilities", "productivity", "media", "computer link", "community",
+                    "app hub", "shopping"};
+            for (String ag : appOnly) {
+                if (low.contains("|" + ag + "|")) {
+                    return true;
+                }
+            }
+        }
+        if (e != null) {
+            if (e.cat == AppEntry.CAT_GAME) {
+                return false;
+            }
+            if (e.cat == AppEntry.CAT_PROGRAM || e.cat == AppEntry.CAT_SYSTEM) {
+                return true;
+            }
+        }
+        String p = pkg == null ? "" : pkg.toLowerCase(Locale.ROOT);
+        if (p.startsWith("com.yandex.") || p.startsWith("ru.yandex.") || p.startsWith("org.telegram.")
+                || p.contains("browser") || p.contains("telegram") || p.contains("vpn")
+                || p.contains("proxy") || p.contains("launcher") || p.contains("store")
+                || p.contains("steamlink") || p.contains("alvr") || p.contains("translate")
+                || p.contains("filemanager") || p.contains("xplore") || p.contains("byedpi")
+                || p.contains("openvpn") || p.contains("shizuku")) {
+            return true;
+        }
+        String nm = name == null ? "" : name.toLowerCase(Locale.ROOT);
+        return nm.contains("browser") || nm.contains("браузер") || nm.contains("telegram")
+                || nm.contains("steam link") || nm.contains("yandex") || nm.contains("яндекс")
+                || nm.contains("translate") || nm.contains("перевод");
+    }
+
+    private boolean matchesCatalogType(QGame g) {
+        if (!"games".equals(catalogType) && !"apps".equals(catalogType)) {
+            return true;
+        }
+        boolean app = isCatalogApp(g);
+        if ("games".equals(catalogType)) {
+            return !app;
+        }
+        return app;
     }
 
     /** Fills QLoader catalog fields and the card status line for a library entry. */
@@ -1199,6 +1528,9 @@ public class MainActivity extends Activity {
     }
 
     private String catalogFilterChipTitle() {
+        if (libraryFilter != null && libraryFilter.startsWith("cat:")) {
+            return "Фильтр: " + libraryFilter.substring(4);
+        }
         StringBuilder sb = new StringBuilder("Фильтр");
         if ("games".equals(catalogType)) {
             sb.append(": Игры");
@@ -1211,10 +1543,44 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
+    private static String[] genreKeysForType(String type) {
+        if ("games".equals(type)) {
+            return GAME_GENRE_KEYS;
+        }
+        if ("apps".equals(type)) {
+            return APP_GENRE_KEYS;
+        }
+        return ALL_GENRE_KEYS;
+    }
+
+    private static String[] genreTitlesForType(String type) {
+        if ("games".equals(type)) {
+            return GAME_GENRE_TITLES;
+        }
+        if ("apps".equals(type)) {
+            return APP_GENRE_TITLES;
+        }
+        return ALL_GENRE_TITLES;
+    }
+
+    private static String[] genreIconsForType(String type) {
+        if ("games".equals(type)) {
+            return GAME_GENRE_ICONS;
+        }
+        if ("apps".equals(type)) {
+            return APP_GENRE_ICONS;
+        }
+        return ALL_GENRE_ICONS;
+    }
+
     private static String genreTitle(String key) {
-        for (int i = 0; i < GENRE_KEYS.length; i++) {
-            if (GENRE_KEYS[i].equals(key)) {
-                return GENRE_TITLES[i];
+        String[][] keySets = {GAME_GENRE_KEYS, APP_GENRE_KEYS, ALL_GENRE_KEYS};
+        String[][] titleSets = {GAME_GENRE_TITLES, APP_GENRE_TITLES, ALL_GENRE_TITLES};
+        for (int s = 0; s < keySets.length; s++) {
+            for (int i = 0; i < keySets[s].length; i++) {
+                if (keySets[s][i].equals(key)) {
+                    return titleSets[s][i];
+                }
             }
         }
         return key == null ? "" : key;
@@ -1277,71 +1643,111 @@ public class MainActivity extends Activity {
 
     private void showCatalogFilterDialog() {
         final AlertDialog[] holder = new AlertDialog[1];
-        LinearLayout root = new LinearLayout(this);
+        final String[] workType = {catalogType == null ? "all" : catalogType};
+        final String[] workGenre = {catalogGenre == null ? "" : catalogGenre};
+        final LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) dp(18);
         root.setPadding(pad, (int) dp(4), pad, (int) dp(4));
+        final Runnable[] render = new Runnable[1];
+        render[0] = () -> {
+            root.removeAllViews();
 
-        root.addView(filterSectionTitle("ТИП"));
-        LinearLayout typeRow = new LinearLayout(this);
-        typeRow.setOrientation(LinearLayout.HORIZONTAL);
-        typeRow.addView(filterTile("✨ Все", "all".equals(catalogType), () -> {
-            applyCatalogFilter("all", catalogGenre);
-            if (holder[0] != null) {
-                holder[0].dismiss();
-            }
-        }), filterTileParams());
-        typeRow.addView(filterTile("🎮 Игры", "games".equals(catalogType), () -> {
-            applyCatalogFilter("games", catalogGenre);
-            if (holder[0] != null) {
-                holder[0].dismiss();
-            }
-        }), filterTileParams());
-        typeRow.addView(filterTile("📱 Приложения", "apps".equals(catalogType), () -> {
-            applyCatalogFilter("apps", catalogGenre);
-            if (holder[0] != null) {
-                holder[0].dismiss();
-            }
-        }), filterTileParams());
-        root.addView(typeRow);
-
-        root.addView(filterSectionTitle("ОСНОВНЫЕ ЖАНРЫ"));
-        LinearLayout genreWrap = new LinearLayout(this);
-        genreWrap.setOrientation(LinearLayout.VERTICAL);
-        // "Любой жанр" tile + main genres, 2 columns.
-        int total = GENRE_KEYS.length + 1;
-        LinearLayout row = null;
-        for (int i = 0; i < total; i++) {
-            if (i % 2 == 0) {
-                row = new LinearLayout(this);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                genreWrap.addView(row);
-            }
-            if (i == 0) {
-                boolean sel = catalogGenre == null || catalogGenre.isEmpty();
-                row.addView(filterTile("🎲 Любой жанр", sel, () -> {
-                    applyCatalogFilter(catalogType, "");
-                    if (holder[0] != null) {
-                        holder[0].dismiss();
-                    }
-                }), filterTileParams());
-            } else {
-                final int gi = i - 1;
-                boolean sel = GENRE_KEYS[gi].equals(catalogGenre);
-                row.addView(filterTile(GENRE_ICONS[gi] + " " + GENRE_TITLES[gi], sel, () -> {
-                    applyCatalogFilter(catalogType, GENRE_KEYS[gi]);
-                    if (holder[0] != null) {
-                        holder[0].dismiss();
-                    }
+            root.addView(filterSectionTitle("ТИП"));
+            LinearLayout typeRow = new LinearLayout(this);
+            typeRow.setOrientation(LinearLayout.HORIZONTAL);
+            final String[] typeIds = {"all", "games", "apps"};
+            final String[] typeLabels = {"✨ Всё", "🎮 Игры", "📱 Приложения"};
+            for (int i = 0; i < typeIds.length; i++) {
+                final String typeId = typeIds[i];
+                typeRow.addView(filterTile(typeLabels[i], typeId.equals(workType[0]), () -> {
+                    workType[0] = typeId;
+                    workGenre[0] = "";
+                    applyCatalogFilter(typeId, "");
+                    render[0].run();
                 }), filterTileParams());
             }
-        }
-        root.addView(genreWrap);
+            root.addView(typeRow);
+
+            String typeTitle = "games".equals(workType[0]) ? "ИГРЫ"
+                    : "apps".equals(workType[0]) ? "ПРИЛОЖЕНИЯ" : "ВСЁ";
+            root.addView(filterSectionTitle("ОСНОВНЫЕ ЖАНРЫ · " + typeTitle));
+            final String[] keys = genreKeysForType(workType[0]);
+            final String[] titles = genreTitlesForType(workType[0]);
+            final String[] icons = genreIconsForType(workType[0]);
+            LinearLayout genreWrap = new LinearLayout(this);
+            genreWrap.setOrientation(LinearLayout.VERTICAL);
+            int total = keys.length + 1;
+            LinearLayout row = null;
+            for (int i = 0; i < total; i++) {
+                if (i % 2 == 0) {
+                    row = new LinearLayout(this);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    genreWrap.addView(row);
+                }
+                if (i == 0) {
+                    boolean sel = workGenre[0].isEmpty();
+                    row.addView(filterTile("🎲 Любой жанр", sel, () -> {
+                        applyCatalogFilter(workType[0], "");
+                        if (holder[0] != null) {
+                            holder[0].dismiss();
+                        }
+                    }), filterTileParams());
+                } else {
+                    final int gi = i - 1;
+                    boolean sel = keys[gi].equals(workGenre[0]);
+                    row.addView(filterTile(icons[gi] + " " + titles[gi], sel, () -> {
+                        applyCatalogFilter(workType[0], keys[gi]);
+                        if (holder[0] != null) {
+                            holder[0].dismiss();
+                        }
+                    }), filterTileParams());
+                }
+            }
+            root.addView(genreWrap);
+
+            root.addView(filterSectionTitle("КАТЕГОРИИ"));
+            final List<String> cats = libraryStore.categories();
+            LinearLayout catWrap = new LinearLayout(this);
+            catWrap.setOrientation(LinearLayout.VERTICAL);
+            int catTotal = cats.size() + 1;
+            LinearLayout catRow = null;
+            for (int i = 0; i < catTotal; i++) {
+                if (i % 2 == 0) {
+                    catRow = new LinearLayout(this);
+                    catRow.setOrientation(LinearLayout.HORIZONTAL);
+                    catWrap.addView(catRow);
+                }
+                if (i < cats.size()) {
+                    final String name = cats.get(i);
+                    boolean sel = ("cat:" + name).equals(libraryFilter);
+                    catRow.addView(filterTile("🏷 " + name, sel, () -> {
+                        libraryFilter = "cat:" + name;
+                        refreshLibrary();
+                        if (scroll != null) {
+                            scroll.scrollTo(0, 0);
+                        }
+                        if (holder[0] != null) {
+                            holder[0].dismiss();
+                        }
+                    }), filterTileParams());
+                } else {
+                    catRow.addView(filterTile("＋ Категории…", false, () -> {
+                        if (holder[0] != null) {
+                            holder[0].dismiss();
+                        }
+                        showManageCategories();
+                    }), filterTileParams());
+                }
+            }
+            root.addView(catWrap);
+        };
+        render[0].run();
 
         ScrollView sv = new ScrollView(this);
         sv.addView(root);
         AlertDialog dialog = new AlertDialog.Builder(this, R.style.DeckDialog)
-                .setTitle("Фильтр каталога YAAS")
+                .setTitle("Фильтр библиотеки")
                 .setView(sv)
                 .setNeutralButton("Сбросить всё", (d, w) -> applyCatalogFilter("all", ""))
                 .setNegativeButton("Закрыть", null)
@@ -1354,8 +1760,7 @@ public class MainActivity extends Activity {
         StringBuilder sb = new StringBuilder();
         QGame g = qloader == null ? null : qloader.find(e.packageName);
         JSONObject info = qloader == null ? null : qloader.infoOf(e.packageName);
-        boolean util = (e.label != null && e.label.startsWith("!"))
-                || (g != null && g.name != null && g.name.startsWith("!"));
+        boolean util = isCatalogApp(e.packageName, e.label, e);
         sb.append("Тип: ").append(util ? "приложение / утилита" : "игра").append("\n");
         sb.append("Пакет: ").append(e.packageName).append("\n");
         if (info != null) {
@@ -1423,6 +1828,7 @@ public class MainActivity extends Activity {
             sb.append("Путь архива: ").append(e.archivePath).append("\n");
         }
         sb.append("Избранное: ").append(libraryStore.isFavorite(e.packageName) ? "да" : "нет").append("\n");
+        sb.append("Скрыто: ").append(libraryStore.isHidden(e.packageName) ? "да" : "нет").append("\n");
         String cat = libraryStore.categoryOf(e.packageName);
         sb.append("Категория: ").append(cat == null ? "не выбрана" : cat);
         new AlertDialog.Builder(this, R.style.DeckDialog)
@@ -1580,6 +1986,7 @@ public class MainActivity extends Activity {
         copy.icon = e.icon;
         copy.cover = e.cover;
         copy.favorite = e.favorite;
+        copy.hidden = e.hidden;
         copy.category = e.category;
         copy.inCatalog = e.inCatalog;
         copy.catalogRelease = e.catalogRelease;
@@ -1778,7 +2185,7 @@ public class MainActivity extends Activity {
                 openSystemSettings(Settings.ACTION_WIFI_SETTINGS);
                 break;
             case "proxy":
-                selectTab(TAB_PROXY);
+                selectTab(TAB_UPLOAD);
                 break;
             case "voice":
                 selectTab(TAB_VOICE);
@@ -1883,6 +2290,32 @@ public class MainActivity extends Activity {
                         + "1. На ПК запустите Steam и включите Remote Play (Настройки → Remote Play).\n"
                         + "2. Подключите ПК к роутеру кабелем Ethernet (сейчас ПК на Wi-Fi — возможны фризы).\n"
                         + "3. Шлем и ПК должны быть в одной сети 5 ГГц; в Steam Link выберите компьютер и выполните сопряжение по PIN.")
+                .setPositiveButton("Понятно", null)
+                .show();
+    }
+
+    /** Rail «Трансляция»: launches the best available PC desktop streaming client on the headset. */
+    private void openDesktopStream() {
+        Log.i(TAG, "openDesktopStream");
+        String[] candidates = {"com.moonlight_stream.moonlight", "com.moonlight_stream.moonlight.root",
+                "com.limelight", "com.valvesoftware.steamlinkvr", "com.vrdesktop.app", "alvr.client.stable"};
+        for (String pkg : candidates) {
+            try {
+                Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
+                if (li != null) {
+                    li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(li);
+                    Log.i(TAG, "launched desktop stream " + pkg);
+                    toast("Трансляция рабочего стола: выберите компьютер и «Рабочий стол»");
+                    return;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        new AlertDialog.Builder(this, R.style.DeckDialog)
+                .setTitle("Трансляция рабочего стола")
+                .setMessage("На шлеме не найден клиент трансляции с ПК.\n\n"
+                        + "Установите Moonlight, Steam Link или Virtual Desktop и подключитесь к компьютеру в той же сети Wi-Fi.")
                 .setPositiveButton("Понятно", null)
                 .show();
     }
@@ -2032,6 +2465,9 @@ public class MainActivity extends Activity {
         String currentCategory = libraryStore.categoryOf(e.packageName);
         message.append("\nИзбранное: ").append(libraryStore.isFavorite(e.packageName) ? "да" : "нет");
         message.append("\nКатегория: ").append(currentCategory == null ? "не выбрана" : currentCategory);
+        if (onDevice) {
+            message.append("\nСкрыто: ").append(libraryStore.isHidden(e.packageName) ? "да" : "нет");
+        }
 
         List<String> items = new ArrayList<>();
         if (e.installed) {
@@ -2059,8 +2495,12 @@ public class MainActivity extends Activity {
         items.add("В категорию…");
         items.add("Сменить обложку…");
         items.add("Свойства");
+        if (onDevice) {
+            items.add(libraryStore.isHidden(e.packageName) ? "Показать приложение" : "Скрыть приложение");
+        }
         if (e.installed) {
             items.add("Настройки приложения");
+            items.add("Удалить, сохранив данные");
             items.add("Удалить приложение");
         }
         if (e.archived && e.archivePath != null) {
@@ -2112,6 +2552,11 @@ public class MainActivity extends Activity {
                         showPropertiesDialog(e);
                     } else if ("Настройки приложения".equals(choice)) {
                         openAppSettings(e.packageName);
+                    } else if ("Скрыть приложение".equals(choice)
+                            || "Показать приложение".equals(choice)) {
+                        toggleHidden(e);
+                    } else if ("Удалить, сохранив данные".equals(choice)) {
+                        confirmUninstallKeepData(e);
                     } else if ("Удалить приложение".equals(choice)) {
                         confirmUninstall(e);
                     } else if ("Удалить APK из архива".equals(choice)) {
@@ -2374,14 +2819,55 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void toggleHidden(AppEntry e) {
+        boolean hide = !libraryStore.isHidden(e.packageName);
+        libraryStore.setHidden(e.packageName, hide);
+        e.hidden = hide;
+        toast(hide
+                ? "Приложение скрыто: «Приложения» → «Скрытые»"
+                : "Приложение снова показано");
+        refreshAll();
+    }
+
+    private void confirmUninstallKeepData(AppEntry e) {
+        String extra = e.archived
+                ? "Копия APK останется в архиве — приложение можно будет восстановить."
+                : "Копии APK в архиве нет: для возврата понадобится APK-файл.";
+        new AlertDialog.Builder(this, R.style.DeckDialog)
+                .setTitle("Удалить «" + e.label + "», сохранив данные?")
+                .setMessage("Приложение будет удалено с устройства, но его данные (прогресс игры, "
+                        + "сохранения и настройки) останутся в памяти шлема. При повторной установке "
+                        + "этого же приложения они восстановятся.\n\nВ системном окне подтвердите удаление — "
+                        + "галочка «Сохранить данные приложения» будет уже включена.\n" + extra)
+                .setPositiveButton("Удалить, сохранив данные", (d, w) -> {
+                    if (libraryStore.isHidden(e.packageName)) {
+                        libraryStore.setHidden(e.packageName, false);
+                    }
+                    try {
+                        Intent uninstall = new Intent(Intent.ACTION_DELETE,
+                                Uri.fromParts("package", e.packageName, null));
+                        // AOSP PackageInstaller shows the "Keep app data" checkbox when this extra is set.
+                        uninstall.putExtra("com.android.packageinstaller.extra.KEEP_DATA", true);
+                        startActivity(uninstall);
+                    } catch (Exception ex) {
+                        toast("Не удалось открыть удаление: " + ex.getMessage());
+                    }
+                })
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
     private void confirmUninstall(AppEntry e) {
         String extra = e.archived
                 ? "Копия APK останется в архиве — приложение можно будет восстановить."
                 : "Копии APK в архиве нет: восстановить без APK-файла не получится.";
         new AlertDialog.Builder(this, R.style.DeckDialog)
                 .setTitle("Удалить «" + e.label + "»?")
-                .setMessage("Приложение будет удалено с устройства. " + extra)
+                .setMessage("Приложение и все его данные (прогресс и настройки) будут удалены с устройства. " + extra)
                 .setPositiveButton("Удалить", (d, w) -> {
+                    if (libraryStore.isHidden(e.packageName)) {
+                        libraryStore.setHidden(e.packageName, false);
+                    }
                     try {
                         startActivity(new Intent(Intent.ACTION_DELETE,
                                 Uri.fromParts("package", e.packageName, null)));
@@ -2873,6 +3359,10 @@ public class MainActivity extends Activity {
                 || norm.matches("^(please )?(open |show )?(work screen|pc screen|desktop)$")) {
             openWorkScreen();
             reply = "Открываю рабочий экран";
+        } else if (norm.contains("трансляц") || norm.contains("стрим") || norm.contains("cast")
+                || norm.contains("поток")) {
+            openDesktopStream();
+            reply = "Открываю трансляцию рабочего стола с ПК";
         } else if (norm.matches("^(пожалуйста )?(открой |запусти |включи )?(браузер|веб|интернет)$")
                 || norm.matches("^(please )?(open |launch |start )?(browser|web|internet)$")) {
             selectTab(TAB_BROWSER);
@@ -2892,13 +3382,13 @@ public class MainActivity extends Activity {
                 openSystemSettings(Settings.ACTION_VPN_SETTINGS);
                 reply = "Открываю настройки VPN";
             } else {
-                selectTab(TAB_PROXY);
-                reply = "Открываю раздел Прокси и VPN";
+                selectTab(TAB_UPLOAD);
+                reply = "Открываю Wi-Fi, прокси и VPN";
             }
         } else if (norm.contains("вайфай") || norm.contains("вай фай") || norm.contains("wifi")
                 || norm.contains("wi fi")) {
-            openSystemSettings(Settings.ACTION_WIFI_SETTINGS);
-            reply = "Открываю настройки Wi-Fi";
+            selectTab(TAB_UPLOAD);
+            reply = "Открываю раздел Wi-Fi, прокси и VPN";
         } else if (norm.contains("настройк") || norm.contains("setting")) {
             openSystemSettings(Settings.ACTION_SETTINGS);
             reply = "Открываю настройки шлема";

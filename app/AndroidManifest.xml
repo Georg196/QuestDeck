@@ -43,8 +43,8 @@
             android:resizeableActivity="true"
             android:screenOrientation="landscape">
             <layout
-                android:defaultWidth="1480dp"
-                android:defaultHeight="832dp" />
+                android:defaultWidth="1280dp"
+                android:defaultHeight="720dp" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

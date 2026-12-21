@@ -25,9 +25,9 @@ public class GridContentView extends View {
         void onFilterSelected(String key);
     }
 
-    private static final String[] FILTER_KEYS = {"all", "games", "programs", "system"};
-    private static final String[] FILTER_TITLES = {"Все", "Игры", "Программы", "Системные"};
-    private final RectF[] filterRects = {new RectF(), new RectF(), new RectF(), new RectF()};
+    private static final String[] FILTER_KEYS = {"all", "games", "programs", "system", "hidden"};
+    private static final String[] FILTER_TITLES = {"Все", "Игры", "Программы", "Системные", "Скрытые"};
+    private final RectF[] filterRects = {new RectF(), new RectF(), new RectF(), new RectF(), new RectF()};
     private String selectedFilter = "all";
     private int pressedFilter = -1;
     private float filterBarH = 0;
@@ -117,10 +117,10 @@ public class GridContentView extends View {
         float x = padPx;
         float top = padPx;
         float h = d(42);
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < FILTER_KEYS.length; i++) {
             Ui.setText(text, this, 13.5f, 0xFFFFFFFF, Typeface.BOLD);
             float tw = text.measureText(FILTER_TITLES[i]);
-            float pw = Math.max(d(70), tw + d(34));
+            float pw = Math.max(d(64), tw + d(28));
             RectF r = filterRects[i];
             r.set(x, top, x + pw, top + h);
             boolean sel = FILTER_KEYS[i].equals(selectedFilter);
@@ -140,7 +140,7 @@ public class GridContentView extends View {
             text.setTextAlign(Paint.Align.CENTER);
             Paint.FontMetrics fm = text.getFontMetrics();
             canvas.drawText(FILTER_TITLES[i], r.centerX(), r.centerY() - (fm.ascent + fm.descent) / 2f, text);
-            x = r.right + d(10);
+            x = r.right + d(8);
         }
     }
 
@@ -148,7 +148,7 @@ public class GridContentView extends View {
         if (archiveMode) {
             return -1;
         }
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < filterRects.length; i++) {
             if (filterRects[i].contains(x, y)) {
                 return i;
             }

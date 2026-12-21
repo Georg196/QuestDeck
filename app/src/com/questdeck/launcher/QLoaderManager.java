@@ -483,11 +483,7 @@ final class QLoaderManager {
         return -1;
     }
 
-    /** Genre names (Meta Store metadata snapshot bundled in assets) for a catalog package. */
-    boolean matchesGenre(String pkg, String genreKey) {
-        if (genreKey == null || genreKey.isEmpty()) {
-            return true;
-        }
+    private Map<String, String> genresMap() {
         if (pkgGenres == null) {
             Map<String, String> m = new HashMap<>();
             try (InputStream in = context.getAssets().open("oculus_genres.json")) {
@@ -508,12 +504,29 @@ final class QLoaderManager {
             }
             pkgGenres = m;
         }
-        String g = pkgGenres.get(pkg);
+        return pkgGenres;
+    }
+
+    /** Raw Meta Store genres string (pipe-separated) for a package, or null. */
+    String genresOf(String pkg) {
+        return pkg == null ? null : genresMap().get(pkg);
+    }
+
+    /** Genre names (Meta Store metadata snapshot bundled in assets) for a catalog package. */
+    boolean matchesGenre(String pkg, String genreKey) {
+        if (genreKey == null || genreKey.isEmpty()) {
+            return true;
+        }
+        String g = genresOf(pkg);
         if (g == null) {
             return false;
         }
         String low = "|" + g.toLowerCase(Locale.ROOT) + "|";
-        return low.contains("|" + genreKey.toLowerCase(Locale.ROOT) + "|");
+        if (low.contains("|" + genreKey.toLowerCase(Locale.ROOT) + "|")) {
+            return true;
+        }
+        // Accept both "Fitness & Wellness" and "Fitness & wellness" spellings from Meta metadata.
+        return false;
     }
 
     /** Meta Store info snapshot (developer, description, rating, genres) for a catalog package. */

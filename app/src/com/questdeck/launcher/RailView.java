@@ -18,9 +18,10 @@ public class RailView extends View {
         void onTabSelected(int tab);
         void onStoreClick();
         void onWorkScreenClick();
+        void onCastClick();
     }
 
-    private static final String[] TAB_TITLES = {"Приложения", "Библиотека", "Архив", "Wi-Fi", "Steam Link", "Прокси"};
+    private static final String[] TAB_TITLES = {"Приложения", "Библиотека", "Архив", "Wi-Fi", "Steam Link", "Трансляция"};
     private static final String[] UTIL_TITLES = {"Пульт", "Голос"};
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -155,19 +156,18 @@ public class RailView extends View {
         text.setLetterSpacing(0f);
     }
 
-    /** Maps the app tab id (0 apps, 7 library, 1 archive, 2 upload, 3 proxy) to the rail position. */
+    /** Maps the app tab id (0 apps, 7 library, 1 archive, 2 Wi-Fi / upload, 3 legacy proxy) to the rail position. */
     private int railSelectedIndex() {
         if (selectedTab == 0) return 0; // Приложения
         if (selectedTab == 7) return 1; // Библиотека
         if (selectedTab == 1) return 2; // Архив
-        if (selectedTab == 2) return 3; // Wi-Fi
-        if (selectedTab == 3) return 5; // Прокси
+        if (selectedTab == 2 || selectedTab == 3) return 3; // Wi-Fi (включая прокси и VPN)
         return -1;
     }
 
     private void drawTab(Canvas canvas, int i) {
         RectF r = tabRects[i];
-        boolean selected = i != 4 && i == railSelectedIndex();
+        boolean selected = i == railSelectedIndex();
         boolean pressed = pressedTab == i;
         float radius = r.height() / 2f;
 
@@ -224,18 +224,7 @@ public class RailView extends View {
     }
 
     private void drawTabIcon(Canvas canvas, int i, float cx, float cy, int color) {
-        // Rail order: 0 apps, 1 library, 2 archive, 3 wifi, 4 work screen, 5 proxy -> icon slots.
-        if (i == 1) {
-            i = 4;
-        } else if (i == 2) {
-            i = 1;
-        } else if (i == 3) {
-            i = 2;
-        } else if (i == 4) {
-            i = 5;
-        } else if (i == 5) {
-            i = 3;
-        }
+        // Rail order: 0 apps, 1 library, 2 archive, 3 Wi-Fi, 4 Steam Link, 5 Трансляция.
         paint.setShader(null);
         paint.setStrokeCap(Paint.Cap.BUTT);
         if (i == 0) {
@@ -251,6 +240,20 @@ public class RailView extends View {
                 }
             }
         } else if (i == 1) {
+            // Library: open book.
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(d(1.8f));
+            paint.setColor(color);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            canvas.drawRoundRect(new RectF(cx - d(8), cy - d(6.5f), cx + d(8), cy + d(6.5f)),
+                    d(2f), d(2f), paint);
+            canvas.drawLine(cx, cy - d(6.5f), cx, cy + d(6.5f), paint);
+            canvas.drawLine(cx - d(5.5f), cy - d(2.5f), cx - d(2.2f), cy - d(2.5f), paint);
+            canvas.drawLine(cx + d(2.2f), cy - d(2.5f), cx + d(5.5f), cy - d(2.5f), paint);
+            canvas.drawLine(cx - d(5.5f), cy + d(1.5f), cx - d(2.2f), cy + d(1.5f), paint);
+            canvas.drawLine(cx + d(2.2f), cy + d(1.5f), cx + d(5.5f), cy + d(1.5f), paint);
+        } else if (i == 2) {
+            // Archive box with check.
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(d(1.8f));
             paint.setColor(color);
@@ -265,7 +268,8 @@ public class RailView extends View {
             paint.setStrokeJoin(Paint.Join.ROUND);
             canvas.drawPath(chk, paint);
             paint.setStrokeCap(Paint.Cap.BUTT);
-        } else if (i == 2) {
+        } else if (i == 3) {
+            // Wi-Fi waves.
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(d(2f));
             paint.setColor(color);
@@ -275,25 +279,8 @@ public class RailView extends View {
             paint.setStyle(Paint.Style.FILL);
             canvas.drawCircle(cx, cy + d(5.5f), d(1.9f), paint);
             paint.setStrokeCap(Paint.Cap.BUTT);
-        } else if (i == 3) {
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(d(1.8f));
-            paint.setColor(color);
-            paint.setStrokeJoin(Paint.Join.ROUND);
-            Path shield = new Path();
-            shield.moveTo(cx, cy - d(8));
-            shield.lineTo(cx + d(7), cy - d(5));
-            shield.lineTo(cx + d(7), cy + d(1.5f));
-            shield.quadTo(cx + d(7), cy + d(6.5f), cx, cy + d(8.5f));
-            shield.quadTo(cx - d(7), cy + d(6.5f), cx - d(7), cy + d(1.5f));
-            shield.lineTo(cx - d(7), cy - d(5));
-            shield.close();
-            canvas.drawPath(shield, paint);
-            paint.setStrokeWidth(d(1.6f));
-            canvas.drawLine(cx, cy - d(3), cx, cy + d(1.5f), paint);
-            canvas.drawCircle(cx, cy + d(4.5f), d(1.1f), paint);
-        } else if (i == 5) {
-            // Work screen: monitor.
+        } else if (i == 4) {
+            // Steam Link: monitor.
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(d(1.8f));
             paint.setColor(color);
@@ -302,18 +289,18 @@ public class RailView extends View {
             canvas.drawLine(cx, cy + d(3.5f), cx, cy + d(7.5f), paint);
             canvas.drawLine(cx - d(5), cy + d(7.5f), cx + d(5), cy + d(7.5f), paint);
         } else {
-            // Library: open book.
+            // Трансляция: cast screen with broadcast waves.
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(d(1.8f));
             paint.setColor(color);
-            paint.setStrokeJoin(Paint.Join.ROUND);
-            canvas.drawRoundRect(new RectF(cx - d(8), cy - d(6.5f), cx + d(8), cy + d(6.5f)),
-                    d(2f), d(2f), paint);
-            canvas.drawLine(cx, cy - d(6.5f), cx, cy + d(6.5f), paint);
-            canvas.drawLine(cx - d(5.5f), cy - d(2.5f), cx - d(2.2f), cy - d(2.5f), paint);
-            canvas.drawLine(cx + d(2.2f), cy - d(2.5f), cx + d(5.5f), cy - d(2.5f), paint);
-            canvas.drawLine(cx - d(5.5f), cy + d(1.5f), cx - d(2.2f), cy + d(1.5f), paint);
-            canvas.drawLine(cx + d(2.2f), cy + d(1.5f), cx + d(5.5f), cy + d(1.5f), paint);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            canvas.drawRoundRect(new RectF(cx - d(8.5f), cy - d(6.5f), cx + d(8.5f), cy + d(6.5f)),
+                    d(2.2f), d(2.2f), paint);
+            canvas.drawArc(new RectF(cx - d(8), cy + d(1), cx + d(2), cy + d(10.5f)), 270, 90, false, paint);
+            canvas.drawArc(new RectF(cx - d(4.5f), cy + d(2.5f), cx + d(1.5f), cy + d(8.5f)), 270, 90, false, paint);
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawCircle(cx - d(4.5f), cy + d(5.5f), d(1.5f), paint);
+            paint.setStrokeCap(Paint.Cap.BUTT);
         }
     }
 
@@ -496,14 +483,14 @@ public class RailView extends View {
             case MotionEvent.ACTION_UP:
                 boolean store = pressedStore && storeRect.contains(x, y);
                 boolean work = pressedTab == 4 && tabRects[4].contains(x, y);
+                boolean cast = pressedTab == 5 && tabRects[5].contains(x, y);
                 int tab = -1;
                 if (pressedTab >= 0 && pressedTab < 6 && tabRects[pressedTab].contains(x, y)) {
-                    // Rail order: 0 apps, 1 library, 2 archive, 3 wifi, 4 work screen, 5 proxy.
+                    // Rail order: 0 apps, 1 library, 2 archive, 3 wifi, 4 Steam Link, 5 Трансляция.
                     if (pressedTab == 0) tab = 0;
                     else if (pressedTab == 1) tab = 7;
                     else if (pressedTab == 2) tab = 1;
                     else if (pressedTab == 3) tab = 2;
-                    else if (pressedTab == 5) tab = 3;
                 } else if (pressedTab >= 10 && pressedTab < 12 && utilRects[pressedTab - 10].contains(x, y)) {
                     tab = 4 + (pressedTab - 10);
                 }
@@ -515,6 +502,8 @@ public class RailView extends View {
                         listener.onStoreClick();
                     } else if (work) {
                         listener.onWorkScreenClick();
+                    } else if (cast) {
+                        listener.onCastClick();
                     } else if (tab >= 0) {
                         listener.onTabSelected(tab);
                     }

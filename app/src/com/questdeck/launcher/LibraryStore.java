@@ -20,6 +20,7 @@ final class LibraryStore {
 
     private final SharedPreferences prefs;
     private final Set<String> favorites = new LinkedHashSet<>();
+    private final Set<String> hidden = new LinkedHashSet<>();
     private final LinkedHashSet<String> categories = new LinkedHashSet<>();
     private final Map<String, String> assignments = new LinkedHashMap<>();
 
@@ -30,6 +31,7 @@ final class LibraryStore {
 
     private void load() {
         favorites.clear();
+        hidden.clear();
         categories.clear();
         assignments.clear();
         try {
@@ -38,6 +40,16 @@ final class LibraryStore {
                 String pkg = fav.optString(i, "");
                 if (!pkg.isEmpty()) {
                     favorites.add(pkg);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            JSONArray hid = new JSONArray(prefs.getString("hidden", "[]"));
+            for (int i = 0; i < hid.length(); i++) {
+                String pkg = hid.optString(i, "");
+                if (!pkg.isEmpty()) {
+                    hidden.add(pkg);
                 }
             }
         } catch (Exception ignored) {
@@ -71,6 +83,10 @@ final class LibraryStore {
         for (String p : favorites) {
             fav.put(p);
         }
+        JSONArray hid = new JSONArray();
+        for (String p : hidden) {
+            hid.put(p);
+        }
         JSONArray cats = new JSONArray();
         for (String c : categories) {
             cats.put(c);
@@ -84,6 +100,7 @@ final class LibraryStore {
         }
         prefs.edit()
                 .putString("favorites", fav.toString())
+                .putString("hidden", hid.toString())
                 .putString("categories", cats.toString())
                 .putString("assignments", map.toString())
                 .apply();
@@ -98,6 +115,20 @@ final class LibraryStore {
             return;
         }
         boolean changed = favorite ? favorites.add(pkg) : favorites.remove(pkg);
+        if (changed) {
+            save();
+        }
+    }
+
+    boolean isHidden(String pkg) {
+        return pkg != null && hidden.contains(pkg);
+    }
+
+    void setHidden(String pkg, boolean hide) {
+        if (pkg == null) {
+            return;
+        }
+        boolean changed = hide ? hidden.add(pkg) : hidden.remove(pkg);
         if (changed) {
             save();
         }

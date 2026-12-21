@@ -21,6 +21,8 @@ public class AppEntry {
     /** User cover art from the covers folder; null means fall back to the app icon. */
     public Bitmap cover = null;
     public boolean favorite = false;
+    /** True when the user hid the app from the regular launcher and library views. */
+    public boolean hidden = false;
     /** Custom library category name, or null when the package is not assigned. */
     public String category = null;
 

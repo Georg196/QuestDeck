@@ -407,7 +407,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onCastClick() {
-                openDesktopStream();
+                openCast();
             }
         });
 
@@ -2326,30 +2326,75 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    /** Rail «Трансляция»: launches the best available PC desktop streaming client on the headset. */
-    private void openDesktopStream() {
-        Log.i(TAG, "openDesktopStream");
-        String[] candidates = {"com.moonlight_stream.moonlight", "com.moonlight_stream.moonlight.root",
-                "com.limelight", "com.valvesoftware.steamlinkvr", "com.vrdesktop.app", "alvr.client.stable"};
-        for (String pkg : candidates) {
-            try {
-                Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
-                if (li != null) {
-                    li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(li);
-                    Log.i(TAG, "launched desktop stream " + pkg);
-                    toast("Трансляция рабочего стола: выберите компьютер и «Рабочий стол»");
-                    return;
-                }
-            } catch (Exception ignored) {
-            }
+    /**
+     * Starts the Horizon OS cast flow (Chromecast / Google Cast receivers, Meta Horizon app, web).
+     * Returns "cast" if the system cast dialog opened, "quick" for the quick-controls panel with the
+     * Cast tile, "settings" for the cast settings relay, or "none" if nothing could be opened.
+     */
+    static String startCastFlow(Context context) {
+        // 1. Native cast dialog (protected by a system permission; works if the OS allows this caller).
+        try {
+            Intent cast = new Intent("START_CASTING");
+            cast.setComponent(new ComponentName("com.oculus.metacam",
+                    "com.oculus.metacam.dialogactivity.SharingDialogActivityModal"));
+            cast.putExtra("dim_background", false);
+            cast.putExtra("target", "modal");
+            cast.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(cast);
+            Log.i(TAG, "cast: system dialog started");
+            return "cast";
+        } catch (Throwable t) {
+            Log.w(TAG, "cast: system dialog unavailable: " + t);
         }
-        new AlertDialog.Builder(this, R.style.DeckDialog)
-                .setTitle("Трансляция рабочего стола")
-                .setMessage("На шлеме не найден клиент трансляции с ПК.\n\n"
-                        + "Установите Moonlight, Steam Link или Virtual Desktop и подключитесь к компьютеру в той же сети Wi-Fi.")
-                .setPositiveButton("Понятно", null)
-                .show();
+        // 2. Quick controls (exported): contains the Cast tile and the same cast dialog flow.
+        try {
+            Intent qc = new Intent(Intent.ACTION_MAIN);
+            qc.setComponent(new ComponentName("com.oculus.panelapp.settings",
+                    "com.oculus.navigator.quickcontrols.app.NavigatorQuickControlsActivity"));
+            qc.addCategory("com.oculus.intent.category.NAVIGATOR_APP");
+            qc.addCategory("com.oculus.intent.category.2D");
+            qc.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(qc);
+            Log.i(TAG, "cast: quick controls started");
+            return "quick";
+        } catch (Throwable t) {
+            Log.w(TAG, "cast: quick controls unavailable: " + t);
+        }
+        // 3. Cast settings relay.
+        try {
+            Intent settings = new Intent("android.settings.CAST_SETTINGS");
+            settings.addCategory("com.oculus.intent.category.2D");
+            settings.addCategory(Intent.CATEGORY_DEFAULT);
+            settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(settings);
+            Log.i(TAG, "cast: settings started");
+            return "settings";
+        } catch (Throwable t) {
+            Log.w(TAG, "cast: settings unavailable: " + t);
+        }
+        return "none";
+    }
+
+    /** Rail «Трансляция»: opens the system screen casting UI to Chromecast receivers / Meta Horizon app / web. */
+    private void openCast() {
+        Log.i(TAG, "openCast");
+        String result = startCastFlow(this);
+        if ("quick".equals(result)) {
+            toast("Быстрые настройки: нажмите «Трансляция» и выберите приёмник");
+        } else if ("settings".equals(result)) {
+            toast("Открыты настройки трансляции");
+        } else if ("none".equals(result)) {
+            new AlertDialog.Builder(this, R.style.DeckDialog)
+                    .setTitle("Трансляция экрана")
+                    .setMessage("Не удалось открыть системное окно трансляции.\n\n"
+                            + "Наденьте шлем, нажмите кнопку Meta → «Трансляция» (Cast) и выберите приёмник "
+                            + "Chromecast / Google Cast (например, AirReceiver или AirScreen на ТВ или планшете) "
+                            + "либо «Веб» и откройте meta.com/casting на компьютере.\n\n"
+                            + "Miracast-приёмники без поддержки Chromecast шлем не увидят. "
+                            + "Приёмник и шлем должны быть в одной сети Wi-Fi.")
+                    .setPositiveButton("Понятно", null)
+                    .show();
+        }
     }
 
     private void handleIncomingApk(File tmp, String originalName) {
@@ -3393,8 +3438,8 @@ public class MainActivity extends Activity {
             reply = "Открываю рабочий экран";
         } else if (norm.contains("трансляц") || norm.contains("стрим") || norm.contains("cast")
                 || norm.contains("поток")) {
-            openDesktopStream();
-            reply = "Открываю трансляцию рабочего стола с ПК";
+            openCast();
+            reply = "Открываю трансляцию экрана";
         } else if (norm.matches("^(пожалуйста )?(открой |запусти |включи )?(браузер|веб|интернет)$")
                 || norm.matches("^(please )?(open |launch |start )?(browser|web|internet)$")) {
             selectTab(TAB_BROWSER);

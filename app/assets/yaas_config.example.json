@@ -1,0 +1,21 @@
+{
+  "id": "your-config-id",
+  "display_name": "Your YAAS Config",
+  "description": "",
+  "config_update_url": "https://yaas.dipvr.ru:9227/api/v1/downloader_config?YOUR_TOKEN",
+  "rclone_path": {
+    "linux-x64": "https://yaas.dipvr.ru/download/YAAS/rclone/rclone-linux-amd64",
+    "linux-arm64": "https://yaas.dipvr.ru/download/YAAS/rclone/rclone-linux-arm64",
+    "windows-x64": "https://yaas.dipvr.ru/download/YAAS/rclone/rclone-windows-amd64.exe",
+    "macos-x64": "https://yaas.dipvr.ru/download/YAAS/rclone/rclone-darwin-amd64",
+    "macos-arm64": "https://yaas.dipvr.ru/download/YAAS/rclone/rclone-darwin-arm64"
+  },
+  "rclone_config_path": "https://yaas.dipvr.ru:9227/api/v1/rclone_config?YOUR_TOKEN",
+  "donation_remote_name": "FFA-DD",
+  "donation_remote_path": "_donations",
+  "donation_blacklist_path": ".meta/nouns/blacklist.txt",
+  "remote_name_filter_regex": "^FFA-\\d+$",
+  "layout": "ffa",
+  "root_dir": "Quest Games",
+  "list_path": "FFA.txt"
+}

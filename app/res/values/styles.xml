@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/qd_bg</item>
+        <item name="android:colorAccent">@color/qd_accent</item>
+        <item name="android:statusBarColor">@color/qd_bg</item>
+        <item name="android:navigationBarColor">@color/qd_bg</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+
+    <style name="DeckDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/qd_accent</item>
+        <item name="android:windowBackground">@color/qd_dialog_bg</item>
+        <item name="android:textColorPrimary">#F2F7FF</item>
+        <item name="android:textColorSecondary">#9FB3C8</item>
+        <item name="android:colorBackground">#FF101828</item>
+    </style>
+</resources>

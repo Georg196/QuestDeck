@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="qd_bg">#070A16</color>
+    <color name="qd_accent">#5CE1FF</color>
+    <color name="qd_dialog_bg">#F2101828</color>
+</resources>

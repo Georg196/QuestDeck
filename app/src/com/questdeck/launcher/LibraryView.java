@@ -342,15 +342,19 @@ public class LibraryView extends View {
 
     private void drawCover(Canvas canvas, AppEntry e, RectF r) {
         paint.setStyle(Paint.Style.FILL);
-        if (e.cover != null) {
-            centerCrop(canvas, e.cover, r);
-        } else {
-            int base = fallbackColor(e.packageName);
-            paint.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom,
-                    base, darken(base, 0.35f), Shader.TileMode.CLAMP));
-            canvas.drawRect(r, paint);
-            paint.setShader(null);
+        int base = fallbackColor(e.packageName);
+        paint.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom,
+                base, darken(base, 0.35f), Shader.TileMode.CLAMP));
+        canvas.drawRect(r, paint);
+        paint.setShader(null);
 
+        Bitmap poster = e.cover != null ? e.cover : e.icon;
+        if (poster != null) {
+            // Stretch the cover / poster across the whole card block, Steam style (center-crop, no padding).
+            centerCrop(canvas, poster, r);
+            paint.setColor(0x22070A16);
+            canvas.drawRect(r, paint);
+        } else {
             float cx = r.centerX();
             float cy = r.top + r.height() * 0.38f;
             float glowR = r.width() * 0.55f;
@@ -358,32 +362,18 @@ public class LibraryView extends View {
                     Shader.TileMode.CLAMP));
             canvas.drawCircle(cx, cy, glowR, paint);
             paint.setShader(null);
-
-            if (e.icon != null) {
-                float s = Math.min(r.width() * 0.42f, r.height() * 0.52f);
-                dstRect.set(cx - s / 2f, cy - s / 2f, cx + s / 2f, cy + s / 2f);
-                paint.setColor(0xFF0B1020);
-                canvas.drawRoundRect(dstRect, d(18), d(18), paint);
-                canvas.save();
-                clipPath.reset();
-                clipPath.addRoundRect(dstRect, d(18), d(18), Path.Direction.CW);
-                canvas.clipPath(clipPath);
-                canvas.drawBitmap(e.icon, null, dstRect, paint);
-                canvas.restore();
-            } else {
-                String letter = (e.label != null && !e.label.isEmpty())
-                        ? e.label.substring(0, 1).toUpperCase() : "?";
-                Ui.setText(text, this, 36f, Color.WHITE, Typeface.BOLD);
-                text.setTextAlign(Paint.Align.CENTER);
-                Paint.FontMetrics fm = text.getFontMetrics();
-                canvas.drawText(letter, cx, cy - (fm.ascent + fm.descent) / 2f, text);
-            }
+            String letter = (e.label != null && !e.label.isEmpty())
+                    ? e.label.substring(0, 1).toUpperCase() : "?";
+            Ui.setText(text, this, 64f, Color.WHITE, Typeface.BOLD);
+            text.setTextAlign(Paint.Align.CENTER);
+            Paint.FontMetrics fm = text.getFontMetrics();
+            canvas.drawText(letter, cx, cy - (fm.ascent + fm.descent) / 2f, text);
         }
 
         // Bottom scrim for the title and status.
-        paint.setShader(new LinearGradient(0, r.top + r.height() * 0.3f, 0, r.bottom,
+        paint.setShader(new LinearGradient(0, r.top + r.height() * 0.22f, 0, r.bottom,
                 new int[]{0x00070A16, 0xB3070A16, 0xFF070A16},
-                new float[]{0f, 0.56f, 1f}, Shader.TileMode.CLAMP));
+                new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
         canvas.drawRect(r, paint);
         paint.setShader(null);
 

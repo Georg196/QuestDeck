@@ -1186,7 +1186,7 @@ public class MainActivity extends Activity {
         boolean includeCatalogOnly = qloader != null
                 && (catalogFilter || favFilter || catFilter || (allFilter && !query.isEmpty()));
         if (includeCatalogOnly) {
-            final int CATALOG_LIMIT = 60;
+            final int CATALOG_LIMIT = "apps".equals(catalogType) ? 400 : 60;
             int catalogShown = 0;
             for (QGame g : qloader.games()) {
                 if (g.packageName == null || g.packageName.isEmpty() || seen.contains(g.packageName)) {
@@ -1394,23 +1394,67 @@ public class MainActivity extends Activity {
         if (e != null && e.label != null && e.label.startsWith("!")) {
             return true;
         }
+        String p = pkg == null ? "" : pkg.toLowerCase(Locale.ROOT);
+        String nm = name == null ? "" : name.toLowerCase(Locale.ROOT);
+
+        // Explicit application packages (browsers, messengers, players, remote desktop, VPN, tools).
+        if (p.startsWith("com.yandex.") || p.startsWith("ru.yandex.") || p.startsWith("org.telegram.")
+                || p.startsWith("com.opera.") || p.startsWith("alvr.")
+                || p.equals("com.android.chrome") || p.equals("com.lonelycatgames.xplore") || p.endsWith(".xplore")
+                || p.contains("mozilla.vrbrowser")
+                || p.contains("browser") || p.contains("steamlink")
+                || p.contains("vpn") || p.contains("proxy") || p.contains("byedpi")
+                || p.contains("openvpn") || p.contains("shizuku") || p.contains("filemanager")
+                || p.contains("file.explorer") || p.contains("translate")
+                || p.contains("keyboard") || p.contains("webdav") || p.contains("videoplayer")
+                || p.contains("video.player") || p.contains("skybox.player") || p.contains("music_player")
+                || p.contains("virtualdesktop") || p.contains("deovr") || p.contains("pigasus")
+                || p.contains("heresphere") || p.contains("whirligig") || p.contains("spotify")
+                || p.contains("peacock") || p.contains("iptv") || p.contains("pclinkservice")
+                || p.contains("plutosphere") || p.contains("mrds") || p.contains("rdvr")
+                || p.contains("oculus4xvrplayerov") || p.contains("moonplayer")
+                || p.contains("cinevoid") || p.contains("grandcinema") || p.contains("twinkle")
+                || p.contains("forplex") || p.contains("spatialcamera")) {
+            return true;
+        }
+        if (nm.contains("browser") || nm.contains("браузер") || nm.contains("telegram")
+                || nm.contains("телеграм") || nm.contains("steam link") || nm.contains("yandex")
+                || nm.contains("яндекс") || nm.contains("translate") || nm.contains("перевод")
+                || nm.contains("file manager") || nm.contains("file explorer") || nm.contains("file server")
+                || nm.contains("video player") || nm.contains("media player") || nm.contains("music player")
+                || nm.contains("video editor") || nm.contains("virtual desktop") || nm.contains("keyboard")
+                || nm.contains("клавиатура") || nm.equals("opera gx") || nm.startsWith("opera ")
+                || nm.contains("chrome browser") || nm.equals("chrome")
+                || nm.contains("firefox reality") || nm.contains("remote desktop")
+                || nm.contains("remote play") || nm.contains("iptv") || nm.contains("spotify")
+                || nm.contains("peacock") || nm.contains("plex")
+                || nm.equals("notes") || nm.endsWith(" notes") || nm.contains("заметки")) {
+            return true;
+        }
+
         String genres = qloader == null ? null : qloader.genresOf(pkg);
         if (genres != null && !genres.trim().isEmpty()) {
             String low = "|" + genres.toLowerCase(Locale.ROOT) + "|";
             String[] hardGame = {"action", "shooter", "adventure", "simulation", "puzzle", "sports",
                     "survival", "arcade", "sandbox", "fighting", "platformer", "rhythm", "strategy",
-                    "role playing", "racing", "narrative", "party game", "tabletop"};
+                    "role playing", "racing", "narrative", "party game", "tabletop",
+                    "travel & exploration", "hands-on training", "medical", "learning",
+                    "fitness & wellness"};
             for (String gg : hardGame) {
                 if (low.contains("|" + gg + "|")) {
                     return false;
                 }
             }
-            String[] appOnly = {"utilities", "productivity", "media", "computer link", "community",
-                    "app hub", "shopping"};
+            String[] appOnly = {"utilities", "productivity", "computer link", "app hub", "shopping"};
             for (String ag : appOnly) {
                 if (low.contains("|" + ag + "|")) {
                     return true;
                 }
+            }
+            if (low.contains("|media|") && (nm.contains("video") || nm.contains("media")
+                    || nm.contains("player") || nm.contains("cinema") || nm.contains("gallery")
+                    || nm.contains("music") || nm.contains("movie") || nm.contains("stream"))) {
+                return true;
             }
         }
         if (e != null) {
@@ -1421,19 +1465,7 @@ public class MainActivity extends Activity {
                 return true;
             }
         }
-        String p = pkg == null ? "" : pkg.toLowerCase(Locale.ROOT);
-        if (p.startsWith("com.yandex.") || p.startsWith("ru.yandex.") || p.startsWith("org.telegram.")
-                || p.contains("browser") || p.contains("telegram") || p.contains("vpn")
-                || p.contains("proxy") || p.contains("launcher") || p.contains("store")
-                || p.contains("steamlink") || p.contains("alvr") || p.contains("translate")
-                || p.contains("filemanager") || p.contains("xplore") || p.contains("byedpi")
-                || p.contains("openvpn") || p.contains("shizuku")) {
-            return true;
-        }
-        String nm = name == null ? "" : name.toLowerCase(Locale.ROOT);
-        return nm.contains("browser") || nm.contains("браузер") || nm.contains("telegram")
-                || nm.contains("steam link") || nm.contains("yandex") || nm.contains("яндекс")
-                || nm.contains("translate") || nm.contains("перевод");
+        return false;
     }
 
     private boolean matchesCatalogType(QGame g) {
@@ -1854,8 +1886,8 @@ public class MainActivity extends Activity {
         Bitmap img = e.cover != null ? e.cover : e.icon;
         if (img != null) {
             ImageView iv = new ImageView(this);
-            iv.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (int) dp(190)));
-            iv.setScaleType(e.cover != null ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
+            iv.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (int) dp(200)));
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
             iv.setImageBitmap(img);
             box.addView(iv);
         }

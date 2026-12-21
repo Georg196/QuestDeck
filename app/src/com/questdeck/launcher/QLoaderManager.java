@@ -1091,10 +1091,6 @@ final class QLoaderManager {
             }
             task.state = ST_RESOLVING;
             postProgress(pkg);
-            String mirror = prefs.getString("yaas_mirror", "");
-            if (mirror.isEmpty()) {
-                mirror = YAAS_MIRRORS[0];
-            }
             String rel = task.game.releaseName == null ? "" : task.game.releaseName.trim();
             if (rel.isEmpty()) {
                 rel = task.game.name == null ? "" : task.game.name.trim();
@@ -1102,68 +1098,94 @@ final class QLoaderManager {
             if (rel.isEmpty()) {
                 throw new IOException("не указано имя релиза");
             }
-            deleteRecursive(stage);
-            if (!stage.mkdirs()) {
-                throw new IOException("не удалось создать папку загрузки");
+            List<String> mirrors = new ArrayList<>();
+            String savedMirror = prefs.getString("yaas_mirror", "");
+            if (!savedMirror.isEmpty()) {
+                mirrors.add(savedMirror);
             }
-            List<String> args = new ArrayList<>();
-            args.add("copy");
-            args.add(mirror + ":" + YAAS_ROOT + "/" + rel);
-            args.add(stage.getAbsolutePath());
-            args.add("--timeout");
-            args.add("30s");
-            args.add("--contimeout");
-            args.add("10s");
-            args.add("--retries");
-            args.add("1");
-            args.add("--low-level-retries");
-            args.add("2");
-            args.add("--stats");
-            args.add("1s");
-            args.add("--stats-one-line");
-            args.add("--stats-unit");
-            args.add("bytes");
-            args.add("--transfers");
-            args.add("1");
-            args.add("--checkers");
-            args.add("1");
-            ProcessBuilder pb = rcloneBuilder(args);
-            pb.redirectErrorStream(true);
-            Process p = pb.start();
-            task.process = p;
-            task.state = ST_DOWNLOADING;
-            task.progress = 0;
-            postProgress(pkg);
-            long lastPost = 0;
-            int lastPct = -1;
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = br.readLine()) != null) {
-                    if (task.cancelRequested) {
-                        p.destroy();
-                        break;
-                    }
-                    int pct = parsePercent(line);
-                    if (pct >= 0) {
-                        task.progress = Math.max(task.progress, Math.min(99, pct));
-                    }
-                    long now = System.currentTimeMillis();
-                    if (now - lastPost > 500 || (task.progress != lastPct && now - lastPost > 200)) {
-                        lastPost = now;
-                        lastPct = task.progress;
-                        postProgress(pkg);
-                    }
+            for (String m : YAAS_MIRRORS) {
+                if (!mirrors.contains(m)) {
+                    mirrors.add(m);
                 }
-            } catch (IOException ignored) {
             }
-            int rc;
-            try {
-                rc = p.waitFor();
-            } catch (InterruptedException ie) {
-                p.destroy();
-                throw new IOException("Загрузка прервана");
+            int rc = -1;
+            String lastMirrorError = null;
+            String usedMirror = null;
+            for (String mirror : mirrors) {
+                if (task.cancelRequested) {
+                    break;
+                }
+                deleteRecursive(stage);
+                if (!stage.mkdirs()) {
+                    throw new IOException("не удалось создать папку загрузки");
+                }
+                List<String> args = new ArrayList<>();
+                args.add("copy");
+                args.add(mirror + ":" + YAAS_ROOT + "/" + rel);
+                args.add(stage.getAbsolutePath());
+                args.add("--timeout");
+                args.add("30s");
+                args.add("--contimeout");
+                args.add("10s");
+                args.add("--retries");
+                args.add("1");
+                args.add("--low-level-retries");
+                args.add("2");
+                args.add("--stats");
+                args.add("1s");
+                args.add("--stats-one-line");
+                args.add("--stats-unit");
+                args.add("bytes");
+                args.add("--transfers");
+                args.add("1");
+                args.add("--checkers");
+                args.add("1");
+                ProcessBuilder pb = rcloneBuilder(args);
+                pb.redirectErrorStream(true);
+                Process p = pb.start();
+                task.process = p;
+                task.state = ST_DOWNLOADING;
+                task.progress = 0;
+                postProgress(pkg);
+                long lastPost = 0;
+                int lastPct = -1;
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        if (task.cancelRequested) {
+                            p.destroy();
+                            break;
+                        }
+                        int pct = parsePercent(line);
+                        if (pct >= 0) {
+                            task.progress = Math.max(task.progress, Math.min(99, pct));
+                        }
+                        long now = System.currentTimeMillis();
+                        if (now - lastPost > 500 || (task.progress != lastPct && now - lastPost > 200)) {
+                            lastPost = now;
+                            lastPct = task.progress;
+                            postProgress(pkg);
+                        }
+                    }
+                } catch (IOException ignored) {
+                }
+                try {
+                    rc = p.waitFor();
+                } catch (InterruptedException ie) {
+                    p.destroy();
+                    throw new IOException("Загрузка прервана");
+                }
+                task.process = null;
+                if (task.cancelRequested) {
+                    break;
+                }
+                if (rc == 0) {
+                    usedMirror = mirror;
+                    break;
+                }
+                lastMirrorError = "миррор " + mirror + " не отдал файл (код " + rc + ")";
+                Log.w(TAG, "YAAS download mirror failed: " + pkg + " @" + mirror + " rc=" + rc);
             }
-            task.process = null;
             if (task.cancelRequested) {
                 deleteRecursive(stage);
                 removeTask(task);
@@ -1171,7 +1193,10 @@ final class QLoaderManager {
                 return;
             }
             if (rc != 0) {
-                throw new IOException("миррор " + mirror + " не отдал игру (код " + rc + ")");
+                throw new IOException(lastMirrorError != null ? lastMirrorError : "не удалось скачать файл");
+            }
+            if (usedMirror != null && !usedMirror.equals(savedMirror)) {
+                prefs.edit().putString("yaas_mirror", usedMirror).apply();
             }
             File apk = findLargestApk(stage);
             if (apk == null) {

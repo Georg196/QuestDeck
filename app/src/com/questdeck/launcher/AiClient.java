@@ -1,5 +1,7 @@
 package com.questdeck.launcher;
 
+import android.util.Log;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -9,18 +11,51 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.net.Proxy;
+import java.net.Socket;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Calls an OpenAI-compatible API: speech-to-text, chat and optional text-to-speech + DuckDuckGo search. */
 public final class AiClient {
+    private static final String TAG = "QuestDeck";
+    private static final int[] LOCAL_PROXY_PORTS = {10809, 10808};
+    private static volatile int loggedProxyPort = -99;
+
     private AiClient() {
+    }
+
+    /**
+     * HAPP Proxy Utility keeps a local HTTP proxy on 127.0.0.1:10809/10808. The system VPN
+     * interface on Horizon OS often drops TLS connections, while this local proxy works reliably.
+     */
+    private static HttpURLConnection open(URL url) throws Exception {
+        for (int port : LOCAL_PROXY_PORTS) {
+            try (Socket s = new Socket()) {
+                s.connect(new InetSocketAddress("127.0.0.1", port), 120);
+                if (loggedProxyPort != port) {
+                    loggedProxyPort = port;
+                    Log.i(TAG, "ai: using local HAPP proxy 127.0.0.1:" + port);
+                }
+                return (HttpURLConnection) url.openConnection(
+                        new Proxy(Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", port)));
+            } catch (Exception ignored) {
+            }
+        }
+        if (loggedProxyPort != 0) {
+            loggedProxyPort = 0;
+            Log.i(TAG, "ai: direct connection (local proxy not found)");
+        }
+        return (HttpURLConnection) url.openConnection();
     }
 
     private static String joinUrl(String base, String path) {
@@ -32,7 +67,9 @@ public final class AiClient {
     }
 
     public static String transcribe(AiConfig cfg, File wav) throws Exception {
-        boolean el = cfg.sttBaseUrl != null && cfg.sttBaseUrl.toLowerCase().contains("elevenlabs")
+        String sttBase = cfg.sttBaseUrl == null ? "" : cfg.sttBaseUrl.trim();
+        boolean el = (sttBase.toLowerCase(Locale.ROOT).contains("elevenlabs")
+                || (cfg.sttModel != null && cfg.sttModel.toLowerCase(Locale.ROOT).trim().startsWith("scribe")))
                 && cfg.sttApiKey != null && !cfg.sttApiKey.trim().isEmpty();
         String boundary = "----QuestDeck" + System.currentTimeMillis();
         ByteArrayOutputStream body = new ByteArrayOutputStream();
@@ -51,9 +88,9 @@ public final class AiClient {
         body.write(audio);
         body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
 
-        String base = el ? cfg.sttBaseUrl : cfg.baseUrl;
+        String base = el ? (sttBase.isEmpty() ? "https://api.elevenlabs.io/v1" : sttBase) : cfg.baseUrl;
         String path = el ? "/speech-to-text" : "/audio/transcriptions";
-        HttpURLConnection conn = (HttpURLConnection) new URL(joinUrl(base, path)).openConnection();
+        HttpURLConnection conn = open(new URL(joinUrl(base, path)));
         conn.setRequestMethod("POST");
         conn.setConnectTimeout(20000);
         conn.setReadTimeout(90000);
@@ -104,18 +141,57 @@ public final class AiClient {
         user.put("content", content);
         messages.put(user);
 
+        List<String> models = new ArrayList<>();
+        if (cfg.chatModel != null && !cfg.chatModel.trim().isEmpty()) {
+            models.add(cfg.chatModel.trim());
+        }
+        boolean openrouter = cfg.baseUrl != null && cfg.baseUrl.toLowerCase(Locale.ROOT).contains("openrouter");
+        if (openrouter) {
+            // z-ai/glm-5.3:free is often rate-limited upstream; automatically fall back to other free models.
+            String[] fallbacks = {
+                    "nvidia/nemotron-3.5-lightning:free",
+                    "openrouter/free",
+                    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+                    "nvidia/nemotron-3.5-super-vl:free"
+            };
+            for (String m : fallbacks) {
+                if (!models.contains(m)) {
+                    models.add(m);
+                }
+            }
+        }
+        Exception lastError = null;
+        for (String model : models) {
+            try {
+                String answer = chatWithModel(cfg, model, messages);
+                if (answer != null && !answer.trim().isEmpty()) {
+                    if (!model.equals(cfg.chatModel)) {
+                        Log.i(TAG, "ai: fallback chat model used: " + model);
+                    }
+                    return answer.trim();
+                }
+                lastError = new Exception("Пустой ответ модели " + model);
+            } catch (Exception e) {
+                lastError = e;
+                Log.w(TAG, "ai: chat model failed: " + model + " -> "
+                        + (e.getMessage() == null ? e.toString() : e.getMessage()));
+            }
+        }
+        throw lastError != null ? lastError : new Exception("Нет доступной модели ИИ");
+    }
+
+    private static String chatWithModel(AiConfig cfg, String model, JSONArray messages) throws Exception {
         JSONObject req = new JSONObject();
-        req.put("model", cfg.chatModel);
+        req.put("model", model);
         req.put("messages", messages);
         req.put("temperature", 0.4);
-        req.put("max_tokens", 800);
+        req.put("max_tokens", 1200);
         req.put("stream", false);
         if (cfg.baseUrl != null && cfg.baseUrl.contains("groq")
-                && (cfg.chatModel.contains("gpt-oss") || cfg.chatModel.contains("qwen3"))) {
+                && (model.contains("gpt-oss") || model.contains("qwen3"))) {
             req.put("reasoning_effort", "low");
         }
-
-        HttpURLConnection conn = (HttpURLConnection) new URL(joinUrl(cfg.baseUrl, "/chat/completions")).openConnection();
+        HttpURLConnection conn = open(new URL(joinUrl(cfg.baseUrl, "/chat/completions")));
         conn.setRequestMethod("POST");
         conn.setConnectTimeout(20000);
         conn.setReadTimeout(90000);
@@ -133,8 +209,18 @@ public final class AiClient {
             throw new Exception("Пустой ответ модели");
         }
         JSONObject message = choices.getJSONObject(0).optJSONObject("message");
-        String text = message == null ? "" : message.optString("content", "");
-        return text == null ? "" : text.trim();
+        String text = "";
+        if (message != null) {
+            Object content = message.opt("content");
+            if (content instanceof String) {
+                text = (String) content;
+            }
+        }
+        text = text == null ? "" : text.trim();
+        if ("null".equalsIgnoreCase(text)) {
+            text = "";
+        }
+        return text;
     }
 
     /** Optional cloud TTS (OpenAI /audio/speech). Returns true when audio was written. */
@@ -143,27 +229,38 @@ public final class AiClient {
             if (!cfg.ttsEnabled() || text == null || text.trim().isEmpty()) {
                 return false;
             }
-            if (cfg.ttsBaseUrl != null && cfg.ttsBaseUrl.toLowerCase().contains("openrouter")
-                    && cfg.ttsApiKey != null && !cfg.ttsApiKey.trim().isEmpty()) {
+            String ttsBase = cfg.ttsBaseUrl == null ? "" : cfg.ttsBaseUrl.trim();
+            String ttsModel = cfg.ttsModel == null ? "" : cfg.ttsModel.trim();
+            String cfgBase = cfg.baseUrl == null ? "" : cfg.baseUrl.trim();
+            String modelLower = ttsModel.toLowerCase(Locale.ROOT);
+            boolean openrouterTts = ttsBase.toLowerCase(Locale.ROOT).contains("openrouter")
+                    || (ttsBase.isEmpty() && cfgBase.toLowerCase(Locale.ROOT).contains("openrouter")
+                    && (modelLower.contains("fish-audio") || modelLower.contains("heygen")));
+            if (openrouterTts) {
                 // OpenRouter speech API (free models: fish-audio/s3-pro:free, heygen/heygen-voice-1-turbo:free).
-                boolean pcm = cfg.ttsModel != null && cfg.ttsModel.toLowerCase().contains("heygen");
+                String ttsKey = (cfg.ttsApiKey != null && !cfg.ttsApiKey.trim().isEmpty())
+                        ? cfg.ttsApiKey.trim() : (cfg.apiKey == null ? "" : cfg.apiKey.trim());
+                if (ttsKey.isEmpty()) {
+                    return false;
+                }
+                boolean pcm = modelLower.contains("heygen");
                 JSONObject req = new JSONObject();
-                req.put("model", cfg.ttsModel);
+                req.put("model", ttsModel);
                 req.put("input", text);
                 req.put("response_format", pcm ? "pcm" : "mp3");
                 if (cfg.ttsVoice != null && !cfg.ttsVoice.trim().isEmpty()) {
                     req.put("voice", cfg.ttsVoice.trim());
                 }
-                String base = cfg.ttsBaseUrl.trim();
+                String base = ttsBase.isEmpty() ? cfgBase : ttsBase;
                 if (base.endsWith("/")) {
                     base = base.substring(0, base.length() - 1);
                 }
-                HttpURLConnection conn = (HttpURLConnection) new URL(base + "/audio/speech").openConnection();
+                HttpURLConnection conn = open(new URL(base + "/audio/speech"));
                 conn.setRequestMethod("POST");
                 conn.setConnectTimeout(20000);
                 conn.setReadTimeout(90000);
                 conn.setDoOutput(true);
-                conn.setRequestProperty("Authorization", "Bearer " + cfg.ttsApiKey.trim());
+                conn.setRequestProperty("Authorization", "Bearer " + ttsKey);
                 conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
                 byte[] body = req.toString().getBytes(StandardCharsets.UTF_8);
                 try (OutputStream out = conn.getOutputStream()) {
@@ -182,7 +279,7 @@ public final class AiClient {
                     }
                 }
                 byte[] audio = bos.toByteArray();
-                if (audio.length < 1000) {
+                if (audio.length < 300) {
                     return false;
                 }
                 try (FileOutputStream out = new FileOutputStream(outFile)) {
@@ -210,7 +307,7 @@ public final class AiClient {
                 req.put("voice_settings", vs);
                 String url = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
                 url = url + "/text-to-speech/" + voiceId + "?output_format=mp3_44100_128";
-                HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+                HttpURLConnection conn = open(new URL(url));
                 conn.setRequestMethod("POST");
                 conn.setConnectTimeout(20000);
                 conn.setReadTimeout(90000);
@@ -233,7 +330,7 @@ public final class AiClient {
                         out.write(buf, 0, n);
                         total += n;
                     }
-                    return total > 1000;
+                    return total > 300;
                 }
             }
             String voice = cfg.baseUrl.contains("groq") ? "Fritz-PlayAI" : "nova";
@@ -242,7 +339,7 @@ public final class AiClient {
             req.put("voice", voice);
             req.put("input", text);
             req.put("response_format", "wav");
-            HttpURLConnection conn = (HttpURLConnection) new URL(joinUrl(cfg.baseUrl, "/audio/speech")).openConnection();
+            HttpURLConnection conn = open(new URL(joinUrl(cfg.baseUrl, "/audio/speech")));
             conn.setRequestMethod("POST");
             conn.setConnectTimeout(20000);
             conn.setReadTimeout(90000);
@@ -265,7 +362,7 @@ public final class AiClient {
                     out.write(buf, 0, n);
                     total += n;
                 }
-                return total > 1000;
+                return total > 300;
             }
         } catch (Throwable t) {
             return false;
@@ -316,7 +413,7 @@ public final class AiClient {
             req.put("max_results", 5);
             req.put("search_depth", "basic");
             req.put("api_key", key);
-            HttpURLConnection conn = (HttpURLConnection) new URL("https://api.tavily.com/search").openConnection();
+            HttpURLConnection conn = open(new URL("https://api.tavily.com/search"));
             conn.setRequestMethod("POST");
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(18000);
@@ -360,7 +457,7 @@ public final class AiClient {
     private static String duckSearch(String query) {
         try {
             URL url = new URL("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(query, "UTF-8"));
-            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            HttpURLConnection conn = open(url);
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(12000);
             conn.setRequestProperty("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
